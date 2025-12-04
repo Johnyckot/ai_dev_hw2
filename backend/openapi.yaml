@@ -1,0 +1,97 @@
+openapi: 3.0.3
+info:
+  title: Online Coding Interview API
+  version: 1.0.0
+  description: API for session creation and inspection for the collaborative coding interview platform.
+servers:
+  - url: http://localhost:3001
+paths:
+  /api/session:
+    post:
+      summary: Create a new coding session
+      tags:
+        - session
+      requestBody:
+        description: Optional initial session parameters
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                language:
+                  type: string
+                  example: javascript
+      responses:
+        '200':
+          description: Session created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sessionId:
+                    type: string
+                    example: "550e8400-e29b-41d4-a716-446655440000"
+  /api/session/{id}:
+    get:
+      summary: Get session details
+      tags:
+        - session
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Session details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  code:
+                    type: string
+                  language:
+                    type: string
+                  users:
+                    type: integer
+        '404':
+          description: Session not found
+  /health:
+    get:
+      summary: Health check endpoint
+      tags:
+        - system
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  uptime:
+                    type: number
+                    example: 12.34
+components:
+  schemas:
+    Session:
+      type: object
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+        language:
+          type: string
+        users:
+          type: integer
+  securitySchemes: {}

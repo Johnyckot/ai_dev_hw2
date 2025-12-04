@@ -7,6 +7,8 @@ import { v4 as uuidv4 } from 'uuid';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
+import swaggerUi from 'swagger-ui-express'
+import jsYaml from 'js-yaml'
 
 dotenv.config();
 
@@ -24,22 +26,10 @@ app.use(express.json());
 
 const PORT = process.env.PORT || 3001;
 
-// Serve frontend static files if present (built with `npm run build`)
+// Set up paths
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const distPath = path.join(__dirname, '..', 'frontend', 'dist');
-if (fs.existsSync(distPath)) {
-  app.use(express.static(distPath));
-  // SPA fallback
-  app.get('*', (req, res, next) => {
-    const accept = req.headers.accept || '';
-    if (accept.includes('text/html')) {
-      res.sendFile(path.join(distPath, 'index.html'));
-    } else {
-      next();
-    }
-  });
-}
 
 // Store active sessions
 const sessions = new Map();
@@ -166,6 +156,32 @@ io.on('connection', (socket) => {
     });
   });
 });
+
+// === Serve OpenAPI spec and Swagger UI (BEFORE SPA fallback) ===
+const openapiPath = path.join(__dirname, 'openapi.yaml')
+if (fs.existsSync(openapiPath)) {
+  const specYaml = fs.readFileSync(openapiPath, 'utf8')
+  const spec = jsYaml.load(specYaml)
+  app.use('/docs', swaggerUi.serve, swaggerUi.setup(spec))
+  app.get('/openapi.yaml', (req, res) => res.type('yaml').send(specYaml))
+  app.get('/openapi.json', (req, res) => res.json(spec))
+} else {
+  app.get('/docs', (req, res) => res.status(404).send('OpenAPI spec not found'))
+}
+
+// === Serve frontend static files AFTER all API routes ===
+if (fs.existsSync(distPath)) {
+  app.use(express.static(distPath));
+  // SPA fallback: redirect unmatched routes to index.html (but not API routes)
+  app.get('*', (req, res) => {
+    const accept = req.headers.accept || '';
+    if (accept.includes('text/html')) {
+      res.sendFile(path.join(distPath, 'index.html'));
+    } else {
+      res.status(404).json({ error: 'Not found' });
+    }
+  });
+}
 
 httpServer.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);

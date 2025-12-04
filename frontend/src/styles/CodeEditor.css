@@ -46,13 +46,28 @@
   pointer-events: none;
   white-space: pre;
   word-wrap: break-word;
-  color: transparent;
+  color: #e6eef6 !important;
   background-color: transparent;
   z-index: 1;
 }
 
 .highlight-layer code {
-  color: #e0e0e0;
+  color: #e6eef6;
+}
+
+/* Ensure punctuation, operators and symbols are visible against dark background */
+.highlight-layer .hljs-punctuation,
+.highlight-layer .hljs-symbol,
+.highlight-layer .hljs-operator,
+.highlight-layer .hljs-punct {
+  color: #ffd86b !important;
+}
+
+/* Slightly brighten numbers and builtins for readability */
+.highlight-layer .hljs-number,
+.highlight-layer .hljs-literal,
+.highlight-layer .hljs-built_in {
+  color: #9cdcfe !important;
 }
 
 .code-textarea {

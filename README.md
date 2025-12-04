@@ -99,3 +99,14 @@ The frontend will start on `http://localhost:5173`
 ## License
 
 ISC
+
+## Tests
+
+Run the integration test (creates a session and verifies Socket.io propagation):
+
+```bash
+cd backend
+npm test
+```
+
+This runs the Node-based integration test located at `backend/test/e2e_test.js`.
