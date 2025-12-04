@@ -70,6 +70,43 @@
   color: #9cdcfe !important;
 }
 
+/* Keywords - bright blue */
+.highlight-layer .hljs-keyword {
+  color: #569cd6 !important;
+}
+
+/* Strings - bright green */
+.highlight-layer .hljs-string {
+  color: #ce9178 !important;
+}
+
+/* Comments - gray */
+.highlight-layer .hljs-comment {
+  color: #6a9955 !important;
+}
+
+/* Function names - yellow */
+.highlight-layer .hljs-function .hljs-title,
+.highlight-layer .hljs-title.function {
+  color: #dcdcaa !important;
+}
+
+/* Class/Type names - light blue */
+.highlight-layer .hljs-class .hljs-title,
+.highlight-layer .hljs-title {
+  color: #4ec9b0 !important;
+}
+
+/* Python specific - decorators */
+.highlight-layer .hljs-meta {
+  color: #c586c0 !important;
+}
+
+/* Regular expressions */
+.highlight-layer .hljs-regexp {
+  color: #ce9178 !important;
+}
+
 .code-textarea {
   position: absolute;
   top: 0;

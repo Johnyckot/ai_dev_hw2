@@ -9,6 +9,7 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import swaggerUi from 'swagger-ui-express'
 import jsYaml from 'js-yaml'
+import { executePython } from './executors/pythonExecutor.js'
 
 dotenv.config();
 
@@ -86,25 +87,34 @@ io.on('connection', (socket) => {
 
   // Join session
   socket.on('join-session', (sessionId) => {
+    console.log(`[join-session] Socket ${socket.id} joining session ${sessionId}`);
     const session = sessions.get(sessionId);
     if (!session) {
-      socket.emit('error', 'Session not found');
-      return;
+      console.log(`[join-session] Session ${sessionId} not found, creating it`);
+      sessions.set(sessionId, {
+        id: sessionId,
+        code: '',
+        language: 'javascript',
+        users: [],
+        createdAt: new Date()
+      });
     }
 
+    const updatedSession = sessions.get(sessionId);
     socket.join(sessionId);
-    session.users.push(socket.id);
+    updatedSession.users.push(socket.id);
+    console.log(`[join-session] Socket joined room. Room now has ${updatedSession.users.length} users`);
 
     // Send current code to the new user
     socket.emit('load-code', {
-      code: session.code,
-      language: session.language
+      code: updatedSession.code,
+      language: updatedSession.language
     });
 
     // Notify other users
     io.to(sessionId).emit('user-joined', {
       userId: socket.id,
-      userCount: session.users.length
+      userCount: updatedSession.users.length
     });
   });
 
@@ -120,15 +130,53 @@ io.on('connection', (socket) => {
   });
 
   // Execute code
-  socket.on('execute-code', (data) => {
+  socket.on('execute-code', async (data) => {
     const { sessionId, code, language } = data;
-    // TODO: Implement safe code execution
+    console.log(`[execute-code] Language: ${language}, SessionID: ${sessionId}`);
+    
+    // Notify all users in the session that execution started
     io.to(sessionId).emit('code-execution', {
       status: 'pending',
       timestamp: new Date(),
       language,
       code
     });
+
+    // Handle different languages
+    if (language === 'python') {
+      console.log('[execute-code] Executing Python code...');
+      try {
+        const result = await executePython(code, 10000);
+        console.log('[execute-code] Python execution result:', result);
+        console.log(`[execute-code] Broadcasting to room: ${sessionId}`);
+        // Emit to the entire room
+        io.to(sessionId).emit('code-execution-result', {
+          result,
+          timestamp: new Date()
+        });
+        // Also emit back to the sender in case they're not properly in the room
+        socket.emit('code-execution-result', {
+          result,
+          timestamp: new Date()
+        });
+        console.log('[execute-code] Broadcast and direct emit completed');
+      } catch (err) {
+        console.error('[execute-code] Python execution error:', err);
+        const errorResult = {
+          result: {
+            success: false,
+            error: err.message
+          },
+          timestamp: new Date()
+        };
+        io.to(sessionId).emit('code-execution-result', errorResult);
+        socket.emit('code-execution-result', errorResult);
+      }
+    } else {
+      console.log(`[execute-code] Language '${language}' handled client-side`);
+    }
+    // JavaScript/TypeScript execution is handled client-side
+    // The client will emit 'code-execution-result' after running in sandbox
   });
 
   // Receive execution results from clients and broadcast to session

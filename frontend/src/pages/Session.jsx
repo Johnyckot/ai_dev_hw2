@@ -4,6 +4,7 @@ import { io } from 'socket.io-client'
 import CodeEditor from '../components/CodeEditor'
 import UserList from '../components/UserList'
 import Console from '../components/Console'
+import { initializePyodide, executePythonInBrowser, executeJavaScriptInBrowser } from '../utils/wasmExecutor'
 import '../styles/Session.css'
 
 export default function Session() {
@@ -12,7 +13,27 @@ export default function Session() {
   const [language, setLanguage] = useState('javascript')
   const [users, setUsers] = useState(1)
   const [consoleOutput, setConsoleOutput] = useState([])
+  const [pyodideReady, setPyodideReady] = useState(false)
   const socketRef = useRef(null)
+
+  useEffect(() => {
+    // Initialize Pyodide on component mount
+    const initPyodide = async () => {
+      try {
+        await initializePyodide()
+        setPyodideReady(true)
+        console.log('[Session] Pyodide initialized')
+      } catch (err) {
+        console.error('[Session] Failed to initialize Pyodide:', err)
+        setConsoleOutput(prev => [...prev, {
+          type: 'error',
+          message: 'Failed to initialize Python runtime: ' + err.message
+        }])
+      }
+    }
+    
+    initPyodide()
+  }, [])
 
   useEffect(() => {
     // Initialize socket connection
@@ -62,11 +83,16 @@ export default function Session() {
     })
 
     socketRef.current.on('code-execution-result', (data) => {
+      console.log('[Session] Received code-execution-result:', data);
       const { result, timestamp } = data
-      if (!result) return
+      if (!result) {
+        console.log('[Session] No result in data');
+        return
+      }
       const msg = result.success 
         ? (result.output || '(no output)')
         : (result.error || 'Unknown error')
+      console.log('[Session] Displaying result:', msg);
       setConsoleOutput(prev => [...prev, {
         type: result.success ? 'execution' : 'error',
         message: `[${new Date(timestamp).toLocaleTimeString()}] ${msg}`
@@ -102,117 +128,69 @@ export default function Session() {
     }
   }
 
-  const handleExecuteCode = () => {
+  const handleExecuteCode = async () => {
     if (!socketRef.current) return
 
-    // Emit execute request (notify others)
-    socketRef.current.emit('execute-code', {
-      sessionId,
-      code,
-      language
-    })
+    // Show that execution is starting
+    setConsoleOutput(prev => [...prev, {
+      type: 'info',
+      message: `Executing ${language} code in browser...`
+    }])
 
-    // For safety and speed, execute JavaScript in a sandboxed iframe in-browser
-    if (language === 'javascript' || language === 'typescript') {
-      runCodeInSandbox(code, 10000)
-        .then((output) => {
-          const result = { success: true, output }
-          // show locally
-          const displayMsg = output || '(execution completed with no output)'
-          setConsoleOutput(prev => [...prev, { type: 'execution', message: displayMsg }])
-          // broadcast result to other clients via server
-          socketRef.current.emit('code-execution-result', { sessionId, result })
-        })
-        .catch((err) => {
-          const result = { success: false, error: err.message || String(err) }
-          setConsoleOutput(prev => [...prev, { type: 'error', message: result.error }])
-          socketRef.current.emit('code-execution-result', { sessionId, result })
-        })
-    } else {
-      // Non-JS execution not implemented yet
-      const message = `Execution for language '${language}' is not supported in-browser yet.`
-      setConsoleOutput(prev => [...prev, { type: 'info', message }])
-    }
-  }
+    let result;
 
-  // Run JS in sandboxed iframe and capture console.log and errors
-  const runCodeInSandbox = (source, timeout = 10000) => {
-    return new Promise((resolve, reject) => {
-      const iframe = document.createElement('iframe')
-      iframe.style.display = 'none'
-      // Use srcdoc to avoid origin issues; allow-same-origin enables postMessage
-      iframe.sandbox.add('allow-scripts')
-      iframe.sandbox.add('allow-same-origin')
-
-      let finished = false
-      const logs = []
-      let resultValue = ''
-
-      const listener = (event) => {
-        if (event.source !== iframe.contentWindow) return
-        const data = event.data || {}
-        console.log('Received from iframe:', data)
-        if (data.type === 'log') {
-          logs.push(String(data.payload))
-        } else if (data.type === 'done') {
-          cleanup()
-          finished = true
-          resultValue = data.payload || ''
-          const out = logs.length ? logs.join('\n') : resultValue
-          resolve(out || '✓ Code executed successfully')
-        } else if (data.type === 'error') {
-          cleanup()
-          finished = true
-          reject(new Error(data.payload || 'Error during execution'))
+    try {
+      if (language === 'javascript' || language === 'typescript') {
+        // Execute JavaScript in sandboxed iframe
+        result = await executeJavaScriptInBrowser(code, 10000)
+      } else if (language === 'python') {
+        // Execute Python using Pyodide (WASM)
+        if (!pyodideReady) {
+          result = {
+            success: false,
+            error: 'Python runtime not ready. Please wait...'
+          }
+        } else {
+          result = await executePythonInBrowser(code, 10000)
+        }
+      } else {
+        result = {
+          success: false,
+          error: `Execution for language '${language}' is not supported yet.`
         }
       }
 
-      function cleanup() {
-        window.removeEventListener('message', listener)
-        clearTimeout(kill)
-        try { document.body.removeChild(iframe) } catch (e) {}
-      }
+      // Display result locally
+      const displayMsg = result.success 
+        ? (result.output || '(execution completed with no output)')
+        : (result.error || 'Unknown error')
+      
+      setConsoleOutput(prev => [...prev, {
+        type: result.success ? 'execution' : 'error',
+        message: displayMsg
+      }])
 
-      window.addEventListener('message', listener)
-
-      const kill = setTimeout(() => {
-        if (finished) return
-        cleanup()
-        reject(new Error('Execution timed out (>10s)'))
-      }, timeout)
-
-      // Wrap the user source in an async IIFE so `await` works and we can capture logs as they happen.
-      const safeSource = source.replace(/<\//g, '<\\/')
-      const wrapped = `
-        (function(){
-          function send(type, payload){ 
-            try { parent.postMessage({ type, payload }, '*'); } catch(e) { console.error('postMessage error:', e); }
-          }
-          ['log','info','warn','error'].forEach((fn)=>{
-            const original = console[fn] || console.log;
-            console[fn] = function(){ 
-              try { send('log', Array.from(arguments).map(String).join(' ')); } catch(e){}
-              original.apply(console, arguments); 
-            }
-          });
-          window.onerror = function(message, src, line, col, err){ send('error', message + (err && err.stack ? '\\n' + err.stack : '')); return true; };
-          (async function(){
-            try {
-              const result = await (async function(){\n${safeSource}\n})();
-              if (result !== undefined) send('log', '=> ' + String(result));
-              send('done', result === undefined ? '' : String(result));
-            } catch(e) {
-              const errMsg = (e && e.message ? e.message : String(e)) + (e && e.stack ? '\\n' + e.stack : '');
-              send('error', errMsg);
-            }
-          })();
-        })();
-      `
-
-      console.log('Creating iframe with wrapped code...')
-      iframe.srcdoc = `<html><body><script>${wrapped} <\/script></body></html>`
-      document.body.appendChild(iframe)
-    })
+      // Broadcast result to other clients via server
+      socketRef.current.emit('code-execution-result', {
+        sessionId,
+        result,
+        timestamp: new Date()
+      })
+    } catch (err) {
+      const errorMsg = err.message || String(err)
+      setConsoleOutput(prev => [...prev, {
+        type: 'error',
+        message: errorMsg
+      }])
+      socketRef.current.emit('code-execution-result', {
+        sessionId,
+        result: {
+          success: false,
+          error: errorMsg
+        },
+        timestamp: new Date()
+      })
+    }
   }
 
   return (

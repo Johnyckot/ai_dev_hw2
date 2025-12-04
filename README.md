@@ -8,7 +8,8 @@ A real-time collaborative coding platform for online interviews, built with Reac
 - ✅ Syntax highlighting for multiple programming languages
 - ✅ Live user presence indicator
 - ✅ Session-based access with shareable links
-- ✅ Code execution sandbox (to be implemented)
+- ✅ Code execution sandbox (JavaScript/TypeScript in-browser)
+- ✅ Python code execution (server-side)
 - ✅ Interactive console output
 - ✅ Responsive dark theme UI
 
@@ -41,8 +42,22 @@ A real-time collaborative coding platform for online interviews, built with Reac
 
 - Node.js (v14+)
 - npm or yarn
+- Python 3.x (for Python code execution support)
 
-### Backend Setup
+### Installation (All-in-One)
+
+From the project root:
+
+```bash
+npm install
+npm run dev
+```
+
+This will start both the backend (port 3001) and frontend (port 5173) concurrently.
+
+### Manual Setup
+
+**Backend:**
 
 ```bash
 cd backend
@@ -52,7 +67,7 @@ npm run dev
 
 The backend will start on `http://localhost:3001`
 
-### Frontend Setup
+**Frontend:**
 
 ```bash
 cd frontend
@@ -87,13 +102,12 @@ The frontend will start on `http://localhost:5173`
 
 ## TODO
 
-- [ ] Implement safe code execution sandbox
 - [ ] Add user authentication
-- [ ] Implement code execution output in console
 - [ ] Add cursor position tracking for multiple users
 - [ ] Add chat functionality
 - [ ] Implement session persistence
-- [ ] Add test cases support
+- [ ] Support for additional languages (Java, C++, Ruby, Go, Rust, etc.)
+- [ ] Docker-based execution sandbox for production security
 - [ ] Deploy to production
 
 ## License
