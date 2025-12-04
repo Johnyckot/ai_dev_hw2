@@ -1,0 +1,66 @@
+.console-container {
+  width: 300px;
+  border: 1px solid #3e3e3e;
+  border-radius: 4px;
+  overflow: hidden;
+  background-color: #1e1e1e;
+  display: flex;
+  flex-direction: column;
+}
+
+.console-header {
+  background-color: #252526;
+  border-bottom: 1px solid #3e3e3e;
+  padding: 10px 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.console-header h3 {
+  font-size: 14px;
+  margin: 0;
+  font-weight: 600;
+}
+
+.line-count {
+  font-size: 12px;
+  color: #6c757d;
+}
+
+.console-output {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 12px;
+  font-family: 'Courier New', monospace;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.console-empty {
+  color: #6c757d;
+  text-align: center;
+  padding: 20px 10px;
+}
+
+.console-line {
+  margin-bottom: 4px;
+  padding: 2px 0;
+}
+
+.console-info {
+  color: #6c757d;
+}
+
+.console-error {
+  color: #f48771;
+}
+
+.console-log {
+  color: #b4b4b4;
+}
+
+.console-execution {
+  color: #4ec9b0;
+  font-weight: 500;
+}

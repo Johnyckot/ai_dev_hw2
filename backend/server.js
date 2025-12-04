@@ -1,0 +1,172 @@
+import express from 'express';
+import { createServer } from 'http';
+import { Server } from 'socket.io';
+import cors from 'cors';
+import dotenv from 'dotenv';
+import { v4 as uuidv4 } from 'uuid';
+import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
+
+dotenv.config();
+
+const app = express();
+const httpServer = createServer(app);
+const io = new Server(httpServer, {
+  cors: {
+    origin: process.env.FRONTEND_URL || 'http://localhost:5173',
+    methods: ['GET', 'POST']
+  }
+});
+
+app.use(cors());
+app.use(express.json());
+
+const PORT = process.env.PORT || 3001;
+
+// Serve frontend static files if present (built with `npm run build`)
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const distPath = path.join(__dirname, '..', 'frontend', 'dist');
+if (fs.existsSync(distPath)) {
+  app.use(express.static(distPath));
+  // SPA fallback
+  app.get('*', (req, res, next) => {
+    const accept = req.headers.accept || '';
+    if (accept.includes('text/html')) {
+      res.sendFile(path.join(distPath, 'index.html'));
+    } else {
+      next();
+    }
+  });
+}
+
+// Store active sessions
+const sessions = new Map();
+
+// GET /api/session/:id - Get session details
+app.get('/api/session/:id', (req, res) => {
+  const session = sessions.get(req.params.id);
+  if (!session) {
+    return res.status(404).json({ error: 'Session not found' });
+  }
+  res.json({
+    id: session.id,
+    code: session.code,
+    language: session.language,
+    users: session.users.length
+  });
+});
+
+// Root route - friendly info
+app.get('/', (req, res) => {
+  res.send(`
+    <h1>Online Coding Interview - Backend</h1>
+    <p>This server exposes a Socket.io endpoint and REST API for the coding interview app.</p>
+    <ul>
+      <li>Frontend (if running): <a href="http://localhost:5173">http://localhost:5173</a></li>
+      <li>Create session (POST): <code>/api/session</code></li>
+      <li>Get session (GET): <code>/api/session/:id</code></li>
+      <li>Health check (GET): <code>/health</code></li>
+    </ul>
+  `)
+});
+
+// Health endpoint
+app.get('/health', (req, res) => {
+  res.json({ status: 'ok', uptime: process.uptime() });
+});
+
+// POST /api/session - Create new session
+app.post('/api/session', (req, res) => {
+  const sessionId = uuidv4();
+  sessions.set(sessionId, {
+    id: sessionId,
+    code: '',
+    language: 'javascript',
+    users: [],
+    createdAt: new Date()
+  });
+  res.json({ sessionId });
+});
+
+// Socket.io connection handling
+io.on('connection', (socket) => {
+  console.log('New user connected:', socket.id);
+
+  // Join session
+  socket.on('join-session', (sessionId) => {
+    const session = sessions.get(sessionId);
+    if (!session) {
+      socket.emit('error', 'Session not found');
+      return;
+    }
+
+    socket.join(sessionId);
+    session.users.push(socket.id);
+
+    // Send current code to the new user
+    socket.emit('load-code', {
+      code: session.code,
+      language: session.language
+    });
+
+    // Notify other users
+    io.to(sessionId).emit('user-joined', {
+      userId: socket.id,
+      userCount: session.users.length
+    });
+  });
+
+  // Code update
+  socket.on('code-update', (data) => {
+    const { sessionId, code, language } = data;
+    const session = sessions.get(sessionId);
+    if (session) {
+      session.code = code;
+      if (language) session.language = language;
+      socket.to(sessionId).emit('code-updated', { code, language });
+    }
+  });
+
+  // Execute code
+  socket.on('execute-code', (data) => {
+    const { sessionId, code, language } = data;
+    // TODO: Implement safe code execution
+    io.to(sessionId).emit('code-execution', {
+      status: 'pending',
+      timestamp: new Date(),
+      language,
+      code
+    });
+  });
+
+  // Receive execution results from clients and broadcast to session
+  socket.on('code-execution-result', (data) => {
+    const { sessionId, result } = data;
+    io.to(sessionId).emit('code-execution-result', {
+      result,
+      timestamp: new Date()
+    });
+  });
+
+  // Disconnect
+  socket.on('disconnect', () => {
+    console.log('User disconnected:', socket.id);
+    // Remove user from all sessions
+    sessions.forEach((session, sessionId) => {
+      const userIndex = session.users.indexOf(socket.id);
+      if (userIndex !== -1) {
+        session.users.splice(userIndex, 1);
+        io.to(sessionId).emit('user-left', {
+          userId: socket.id,
+          userCount: session.users.length
+        });
+      }
+    });
+  });
+});
+
+httpServer.listen(PORT, () => {
+  console.log(`Server running on port ${PORT}`);
+});
